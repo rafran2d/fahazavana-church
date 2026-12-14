@@ -66,7 +66,7 @@ class AuthController extends AsyncNotifier<Session?> {
     await tokens.clear();
     state = const AsyncData(null);
   }
-
+   void sessionExpired() => state = const AsyncData(null);
   Future<Session> _store(Map<String, dynamic> data) async {
     await ref.read(tokenStoreProvider).save(
           accessToken: data['accessToken'] as String,
