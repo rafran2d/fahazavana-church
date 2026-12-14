@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'config.dart';
 import 'token_store.dart';
@@ -18,15 +19,43 @@ class ApiClient {
       onRequest: (options, handler) {
         final token = _tokens.accessToken;
         if (token != null) options.headers['Authorization'] = 'Bearer $token';
+        if (kDebugMode) {
+          debugPrint(
+              '→ ${options.method} ${options.uri} auth=${options.headers['Authorization'] != null}');
+        }
         handler.next(options);
       },
       onError: (error, handler) async {
+        if (kDebugMode) {
+          debugPrint(
+              '← ${error.response?.statusCode} ${error.requestOptions.path} '
+              'body=${error.response?.data}');
+        }
         final isAuthCall = error.requestOptions.path.startsWith('/auth/');
-        if (error.response?.statusCode != 401 || isAuthCall) return handler.next(error);
+        if (error.response?.statusCode != 401 || isAuthCall) {
+          return handler.next(error);
+        }
+
+        // Un autre appel a déjà renouvelé le token : on rejoue simplement
+        final sent = error.requestOptions.headers['Authorization'];
+        final current = _tokens.accessToken;
+        if (current != null && sent != 'Bearer $current') {
+          try {
+            error.requestOptions.headers['Authorization'] = 'Bearer $current';
+            return handler.resolve(await dio.fetch(error.requestOptions));
+          } on DioException catch (e) {
+            return handler.next(e);
+          }
+        }
+
         if (await _refresh()) {
-          final retry = error.requestOptions
-            ..headers['Authorization'] = 'Bearer ${_tokens.accessToken}';
-          return handler.resolve(await dio.fetch(retry));
+          try {
+            error.requestOptions.headers['Authorization'] =
+                'Bearer ${_tokens.accessToken}';
+            return handler.resolve(await dio.fetch(error.requestOptions));
+          } on DioException catch (e) {
+            return handler.next(e);
+          }
         }
         _onSessionExpired?.call();
         handler.next(error);
@@ -37,8 +66,14 @@ class ApiClient {
   final Dio dio;
   final TokenStore _tokens;
   final void Function()? _onSessionExpired;
+  Future<bool>? _refreshing;
 
-  Future<bool> _refresh() async {
+  /// Un seul refresh à la fois : les appelants simultanés attendent le même résultat.
+  Future<bool> _refresh() {
+    return _refreshing ??= _doRefresh().whenComplete(() => _refreshing = null);
+  }
+
+  Future<bool> _doRefresh() async {
     final refreshToken = await _tokens.readRefreshToken();
     if (refreshToken == null) return false;
     try {
@@ -49,9 +84,15 @@ class ApiClient {
         accessToken: res.data['accessToken'] as String,
         refreshToken: res.data['refreshToken'] as String,
       );
+      if (kDebugMode) debugPrint('REFRESH OK');
       return true;
-    } on DioException {
-      await _tokens.clear();
+    } on DioException catch (e) {
+      if (kDebugMode) {
+        debugPrint(
+            'REFRESH FAILED: ${e.response?.statusCode} ${e.response?.data} type=${e.type}');
+      }
+      // Pas de réponse = hors connexion ou timeout : on garde les tokens
+      if (e.response != null) await _tokens.clear();
       return false;
     }
   }
@@ -60,10 +101,13 @@ class ApiClient {
 /// Message lisible à partir d'une erreur RFC 7807 renvoyée par l'API.
 String apiErrorMessage(Object error) {
   if (error is DioException) {
-    final detail = error.response?.data is Map ? error.response?.data['detail'] : null;
+    final detail =
+        error.response?.data is Map ? error.response?.data['detail'] : null;
     if (detail is String) return detail;
     if (detail is List && detail.isNotEmpty) return detail.join('\n');
-    if (error.type == DioExceptionType.connectionError) return 'Serveur injoignable';
+    if (error.type == DioExceptionType.connectionError) {
+      return 'Serveur injoignable';
+    }
   }
   return 'Une erreur est survenue';
 }
