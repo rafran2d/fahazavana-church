@@ -57,7 +57,7 @@ class ApiClient {
             return handler.next(e);
           }
         }
-        _onSessionExpired?.call();
+         if (_tokens.accessToken == null) _onSessionExpired?.call();
         handler.next(error);
       },
     ));
