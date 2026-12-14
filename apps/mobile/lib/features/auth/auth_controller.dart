@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
+import 'package:flutter/foundation.dart';
 import '../../core/providers.dart';
 import 'session.dart';
 
@@ -19,7 +19,7 @@ class AuthController extends AsyncNotifier<Session?> {
           .read(apiClientProvider)
           .dio
           .post('/auth/refresh', data: {'refreshToken': refresh});
-      return _store(res.data as Map<String, dynamic>);
+      return await _store(res.data as Map<String, dynamic>);
     } on DioException catch (e) {
       // Hors connexion : on garde le refresh token pour la prochaine ouverture
       if (e.response == null) return null;
@@ -28,14 +28,19 @@ class AuthController extends AsyncNotifier<Session?> {
     }
   }
 
-  Future<void> login(String email, String password) async {
+   Future<void> login(String email, String password) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      final res = await ref
-          .read(apiClientProvider)
-          .dio
-          .post('/auth/login', data: {'email': email, 'password': password});
-      return _store(res.data as Map<String, dynamic>);
+      try {
+        final res = await ref
+            .read(apiClientProvider)
+            .dio
+            .post('/auth/login', data: {'email': email, 'password': password});
+        return await _store(res.data as Map<String, dynamic>);
+      } catch (e, st) {
+        if (kDebugMode) debugPrint('LOGIN ERROR: $e\n$st');
+        rethrow;
+      }
     });
   }
 
