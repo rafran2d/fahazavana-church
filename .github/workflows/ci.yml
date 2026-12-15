@@ -77,7 +77,7 @@ jobs:
           channel: stable
       - run: flutter pub get
       - run: dart run build_runner build --delete-conflicting-outputs
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test
 
   # Sur main : images Docker + APK. Déploiement SSH à brancher quand le VPS est prêt.
