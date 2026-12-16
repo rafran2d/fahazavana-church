@@ -5,7 +5,7 @@ from functools import lru_cache
 from ..config import get_settings
 from .base import SttProvider, SttSegment, TranslationProvider
 
-__all__ = ["SttProvider", "SttSegment", "TranslationProvider", "live_stt", "final_stt", "translator"]
+__all__ = ["SttProvider", "SttSegment", "TranslationProvider", "final_stt", "live_stt", "translator"]
 
 
 def _make_stt(model: str) -> SttProvider:
