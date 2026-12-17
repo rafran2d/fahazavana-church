@@ -47,10 +47,8 @@ class AuthController extends AsyncNotifier<Session?> {
   Future<void> register(String name, String email, String password) async {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
-      final res = await ref
-          .read(apiClientProvider)
-          .dio
-          .post('/auth/register', data: {'name': name, 'email': email, 'password': password});
+      final res = await ref.read(apiClientProvider).dio.post('/auth/register',
+          data: {'name': name, 'email': email, 'password': password});
       return _store(res.data as Map<String, dynamic>);
     });
   }
@@ -60,7 +58,10 @@ class AuthController extends AsyncNotifier<Session?> {
     final refresh = await tokens.readRefreshToken();
     if (refresh != null) {
       try {
-        await ref.read(apiClientProvider).dio.post('/auth/logout', data: {'refreshToken': refresh});
+        await ref
+            .read(apiClientProvider)
+            .dio
+            .post('/auth/logout', data: {'refreshToken': refresh});
       } catch (_) {/* déconnexion locale quoi qu'il arrive */}
     }
     await tokens.clear();
