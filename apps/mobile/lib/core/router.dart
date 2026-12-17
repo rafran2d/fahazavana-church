@@ -19,18 +19,31 @@ final routerProvider = Provider<GoRouter>((ref) {
 
   return GoRouter(
     refreshListenable: refresh,
-    redirect: (context, state) {
-      final auth = ref.read(authControllerProvider);
-      if (auth.isLoading && !auth.hasValue) return null;
-      final loggedIn = auth.valueOrNull != null;
-      final onLogin = state.matchedLocation == '/login';
-      // Les téléchargements restent accessibles sans session (usage hors connexion)
-      final offline = state.matchedLocation.startsWith('/downloads');
-      if (!loggedIn && !onLogin && !offline) return '/login';
-      if (loggedIn && onLogin) return '/';
-      return null;
+   redirect: (context, state) {
+  final auth = ref.read(authControllerProvider);
+  final loc = state.matchedLocation;
+  final onLogin = loc == '/login';
+  final onSplash = loc == '/splash';
+  // Les téléchargements restent accessibles sans session (usage hors connexion)
+  final offline = loc.startsWith('/downloads');
+
+  // Reprise de session en cours : on attend, sans afficher l'accueil
+  if (auth.isLoading && !auth.hasValue) {
+    return (onLogin || onSplash || offline) ? null : '/splash';
+  }
+
+  final loggedIn = auth.valueOrNull != null;
+  if (onSplash) return loggedIn ? '/' : '/login';
+  if (!loggedIn && !onLogin && !offline) return '/login';
+  if (loggedIn && onLogin) return '/';
+  return null;
+
     },
     routes: [
+      GoRoute(
+  path: '/splash',
+  builder: (_, __) => const Scaffold(body: Center(child: CircularProgressIndicator())),
+),
       GoRoute(path: '/', builder: (_, __) => const HomeScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/churches', builder: (_, __) => const ChurchSearchScreen()),

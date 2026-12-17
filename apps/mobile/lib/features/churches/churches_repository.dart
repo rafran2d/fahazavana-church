@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_client.dart';
 import '../../core/providers.dart';
+import '../auth/auth_controller.dart';
 
 class ChurchSummary {
   ChurchSummary({required this.id, required this.name, this.description});
@@ -60,8 +61,13 @@ class ChurchesRepository {
 final churchesRepositoryProvider =
     Provider<ChurchesRepository>((ref) => ChurchesRepository(ref.watch(apiClientProvider)));
 
-final followedChurchesProvider = FutureProvider.autoDispose<List<ChurchSummary>>(
-    (ref) => ref.watch(churchesRepositoryProvider).followed());
+final followedChurchesProvider = 
+    FutureProvider.autoDispose<List<ChurchSummary>>((ref) async {
+  // Attend la fin de la reprise de session ; se relance au login / logout
+  final session = await ref.watch(authControllerProvider.future);
+  if (session == null) return [];
+  return ref.watch(churchesRepositoryProvider).followed();
+});
 
 final activeLivesProvider = FutureProvider.autoDispose.family<List<ActiveLive>, String>(
     (ref, churchId) => ref.watch(churchesRepositoryProvider).activeLives(churchId));
