@@ -21,6 +21,9 @@ import { AI_QUEUE, AiJob, LiveAttachJob, SermonTranscribeJob } from '../queue/ai
 import { StartLiveDto } from './dto/live.dto';
 import { LivekitService } from './livekit.service';
 
+/** Durée maximale comptée et tolérée pour un live : au-delà, il est considéré comme resté ouvert par erreur. */
+const MAX_LIVE_MINUTES = 360;
+
 @Injectable()
 export class LivesService {
   private readonly logger = new Logger(LivesService.name);
@@ -217,8 +220,11 @@ export class LivesService {
       data: { status: live.startedAt ? LiveStatus.ENDED : LiveStatus.FAILED, endedAt },
     });
     if (live.startedAt) {
-      const minutes = Math.ceil((endedAt.getTime() - live.startedAt.getTime()) / 60_000);
-      await this.quotas.record(live.churchId, UsageMetric.LIVE_MINUTES, minutes, 'live_stream', live.id);
+    const minutes = Math.min(
+      Math.ceil((endedAt.getTime() - live.startedAt.getTime()) / 60_000),
+      MAX_LIVE_MINUTES,
+      );
+    await this.quotas.record(live.churchId, UsageMetric.LIVE_MINUTES, minutes, 'live_stream', live.id);
     }
   }
 
@@ -290,10 +296,18 @@ export class LivesService {
   async enforceLiveQuotas() {
     const lives = await this.prisma.liveStream.findMany({
       where: { status: LiveStatus.LIVE },
-      select: { id: true, churchId: true },
+      select: { id: true, churchId: true, startedAt: true },
     });
     for (const live of lives) {
       try {
+        const tooLong =
+          live.startedAt !== null &&
+          Date.now() - live.startedAt.getTime() > MAX_LIVE_MINUTES * 60_000;
+        if (tooLong) {
+          this.logger.warn(`Live ${live.id} ouvert depuis plus de ${MAX_LIVE_MINUTES} min : arrêt`);
+          await this.stop(live.churchId, live.id);
+          continue;
+        }
         const usage = await this.quotas.getUsage(live.churchId);
         if (usage.live.used >= usage.live.limit) {
           this.logger.warn(`Quota live atteint : arrêt du live ${live.id}`);
